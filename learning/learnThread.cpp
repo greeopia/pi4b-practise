@@ -146,6 +146,11 @@ private:
 
     template<typename _Tuple> // 对象参数合法化
     struct _Invoker {
+        /*
+            当线程函数是类的成员函数时，传入它
+            如：std::thread writer(&RWBuffer<N>::writeToBuffer, &buffer, ITERS);
+            第二个是this
+        */
         template<typename... _Args>
         explicit _Invoker(_Args&&... __args) : _M_t(std::forward<_Args>(__args)...) {}
 
