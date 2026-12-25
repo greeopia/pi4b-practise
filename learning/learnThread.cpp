@@ -54,6 +54,39 @@ public:
             ...
             消息队列，mailbox，软件定时器 ...etc
 
+
+
+
+
+ ## 一、进程级 API（管地址空间、组配额、进程级调度与内存）
+
+| 类别 | 常见 API / 入口 | 简要讲解 |
+| :--- | :--- | :--- |
+| 创建 / 替换 / 退出 | `fork()`、`execve()`、`waitpid()`、`_exit()` | 复制出新进程或替换映像；属于多进程边界，不在单进程多线程原语内。 |
+| 进程级优先级 | `setpriority(PRIO_PROCESS, pid, nice)`、`getpriority()` | 按进程维度改 `nice` 值（传 `0` 表示当前进程）；和 CFS `vruntime` 挂钩。 |
+| 进程级调度策略 | `sched_setscheduler(pid, policy, &param)` | 设 `SCHED_OTHER` / `SCHED_FIFO` / `SCHED_RR` 等；需要相应权限（如 `CAP_SYS_NICE`）。 |
+| 地址空间 / 锁内存 | `mlockall(MCL_CURRENT \| MCL_FUTURE)`、`mmap()` | 锁住整块进程地址空间防缺页（Page Fault），或做映射；注意 `RLIMIT_MEMLOCK` 上限。 |
+| 资源组 / 带宽限制 | cgroups v2（`/sys/fs/cgroup`） | 管 CPU 带宽、内存上限与线程模式分组；偏系统/容器级治理，不是同步原语。 |
+| 进程级信号与守护 | `sigaction()`、`/dev/watchdog`、`systemd` | 信号默认投递到进程级（需配合线程掩码路由）；看门狗/服务管理器用于防跑飞与拉起。 |
+
+## 二、线程级 API（管执行流、栈/属性、亲和性、局部同步）
+
+### 1. C++ `std::thread` / `std::this_thread`（偏 RAII 外壳）
+
+* `std::thread(f, args...)`：类型擦除后启动线程，析构若仍 `joinable()` 会触发 `std::terminate()`。
+* `join()` / `detach()`：显式回收或分离生命周期；移动构造/赋值转移所有权。
+* `native_handle()`：掏出底层原生句柄（Linux 下通常对应 `pthread_t`），用来补齐标准库没暴露的策略配置。
+* `std::this_thread::get_id()` / `yield()` / `sleep_for()` / `sleep_until()`：当前线程查 ID、让出时间片、相对/绝对休眠。
+
+### 2. POSIX `pthread_*`（偏显式控制与 RT 衔接）
+
+* `pthread_create(&tid, &attr, fn, arg)`：创建线程；线程属性继承（`PTHREAD_INHERIT_SCHED` vs `PTHREAD_EXPLICIT_SCHED`）在创建前定好最稳。
+* `pthread_attr_setstacksize()` / `pthread_attr_setstack()`：控栈大小或自定义栈内存，对应 RTOS 建任务时的 `uxStackDepth` / 静态栈。
+* `pthread_setschedparam()` / `pthread_setschedprio()`：改指定线程的调度策略与优先级，最接近 RTOS 手动调任务优先级。
+* `pthread_setaffinity_np()` / `pthread_getaffinity_np()`：把线程钉在指定 CPU 核上（`cpu_set_t`），减少跨核迁移与 cache 抖动。
+* `pthread_setname_np()`：给线程起名字，方便 `top -H`、`htop` 线程视图或调试器定位。
+* `pthread_sigmask()` / `sigwait()`：线程级屏蔽/同步等待信号，避免异步信号处理器里乱调非异步信号安全函数。
+
         */
     public:
         id() noexcept : _M_thread{} {}
